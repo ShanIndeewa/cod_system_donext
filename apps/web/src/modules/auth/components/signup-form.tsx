@@ -54,25 +54,23 @@ export function SignupForm({
   });
 
   const handleSignup = async (values: SignupSchema) => {
-    try {
-      toast.loading("Registering new user...", { id: toastId });
+    toast.loading("Registering new user...", { id: toastId });
 
-      const result = await authClient.signUp.email({
-        email: values.email,
-        password: values.password,
-        name: ""
-      });
+    const result = await authClient.signUp.email({
+      email: values.email,
+      password: values.password,
+      name: ""
+    });
 
-      if (result?.error) {
-        throw new Error(result.error.message);
-      }
-
-      toast.success("User registered successfully!", { id: toastId });
-      router.push(type === "agent" ? "/setup" : "/signin");
-    } catch (err) {
-      const error = err as Error;
-      toast.error(`Failed: ${error.message}`, { id: toastId });
+    if (result?.error) {
+      // onError in auth-client already shows a toast; just dismiss the loading toast
+      toast.dismiss(toastId);
+      return;
     }
+
+    toast.success("User registered successfully!", { id: toastId });
+    const role = result.data?.user?.role;
+    router.push(role === "admin" ? "/admin" : "/account");
   };
 
   return (

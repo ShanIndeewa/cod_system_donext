@@ -4,7 +4,6 @@ import { betterAuth } from "better-auth";
 import { type Database } from "../database";
 import * as authSchema from "../database/schema/auth.schema";
 import { admin, openAPI, organization } from "better-auth/plugins";
-import { organizationClient } from "better-auth/client/plugins";
 
 export interface AuthConfigurations {
   database: Database;
@@ -32,7 +31,7 @@ export function configAuth(config: AuthConfigurations) {
       usePlural: true
     }),
     secret: config.secret,
-    plugins: [admin(), openAPI(), organization(),organizationClient(), ...(config.plugins || [])],
+    plugins: [admin(), openAPI(), organization(), ...(config.plugins || [])],
 
     emailAndPassword: {
       enabled: true
@@ -42,8 +41,8 @@ export function configAuth(config: AuthConfigurations) {
       cookies: {
         session_token: {
           attributes: {
-            sameSite: "none",
-            secure: true,
+            sameSite: isProduction ? "none" : "lax",
+            secure: isProduction,
             httpOnly: true
           }
         }
@@ -56,10 +55,10 @@ export function configAuth(config: AuthConfigurations) {
           }
         : undefined,
       defaultCookieAttributes: {
-        sameSite: "none" ,
-        secure: true,
+        sameSite: isProduction ? "none" : "lax",
+        secure: isProduction,
         httpOnly: true,
-        partitioned: true
+        partitioned: isProduction
       }
     }
   });

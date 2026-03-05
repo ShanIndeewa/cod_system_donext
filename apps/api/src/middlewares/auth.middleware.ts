@@ -8,16 +8,23 @@ export const authMiddleware: MiddlewareHandler<APIBindings> = async (
   c,
   next
 ) => {
-  const auth = getAuth();
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  try {
+    const auth = getAuth();
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
 
-  if (!session) {
+    if (!session) {
+      c.set("session", null);
+      c.set("user", null);
+      return next();
+    }
+
+    c.set("session", session.session);
+    c.set("user", session.user);
+    return next();
+  } catch (error) {
+    console.error("[AuthMiddleware] Session lookup failed:", error);
     c.set("session", null);
     c.set("user", null);
     return next();
   }
-
-  c.set("session", session.session);
-  c.set("user", session.user);
-  return next();
 };

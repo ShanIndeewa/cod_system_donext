@@ -1,17 +1,16 @@
-import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
-import { drizzle, NeonHttpDatabase } from "drizzle-orm/neon-http";
+import { neonConfig, Pool } from "@neondatabase/serverless";
+import { drizzle as drizzleNeon, NeonDatabase } from "drizzle-orm/neon-serverless";
 import { drizzle as drizzlePostgres, PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import ws from "ws";
 
 import * as schema from "./schema";
 
 // Database type support: 'neon' for serverless or 'postgres' for localhost/pgAdmin
 const DB_TYPE = (process.env.DB_TYPE || "neon") as "neon" | "postgres";
 
-// Database instance - supports both Neon and Postgres drivers
-let db: (NeonHttpDatabase<typeof schema> & {
-  $client: NeonQueryFunction<false, false>;
-}) | PostgresJsDatabase<typeof schema>;
+// Database instance - supports both Neon WebSocket and Postgres drivers
+let db: NeonDatabase<typeof schema> | PostgresJsDatabase<typeof schema>;
 
 export type Database = typeof db;
 
@@ -26,12 +25,13 @@ export function initDatabase(databaseUrl: string) {
     return db;
   }
 
-  // Switch between Neon HTTP and PostgreSQL drivers based on DB_TYPE
+  // Switch between Neon WebSocket and PostgreSQL drivers based on DB_TYPE
   if (DB_TYPE === "neon") {
-    // Neon: serverless PostgreSQL - uses HTTP driver
-    const sql = neon(databaseUrl);
-    db = drizzle(sql, { schema });
-    console.log("Database initialized with Neon (serverless)");
+    // Neon: serverless PostgreSQL - uses WebSocket driver (supports transactions)
+    neonConfig.webSocketConstructor = ws;
+    const pool = new Pool({ connectionString: databaseUrl });
+    db = drizzleNeon(pool, { schema });
+    console.log("Database initialized with Neon (WebSocket/serverless)");
   } else {
     // Postgres: local PostgreSQL or managed instance - uses postgres-js driver
     // Better for development/localhost and pgAdmin connections

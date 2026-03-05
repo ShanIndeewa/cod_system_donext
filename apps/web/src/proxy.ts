@@ -28,20 +28,23 @@ export default async function authMiddleware(request: NextRequest) {
 
   if (authRoutes.includes(pathname) || isProtectedPath) {
 
-    console.log("sdwddwd")
     // Fetch session
-    const { data: session } = await betterFetch<Session>(
-      "/api/auth/get-session",
-      {
-        // baseURL: request.nextUrl.origin,
-        baseURL: process.env.NEXT_PUBLIC_BETTER_AUTH_URL,
-        // baseURL: 'http://localhost:4000',
-        headers: {
-          //get the cookie from the request
-          cookie: request.headers.get("cookie") || ""
+    let session: Session | null = null;
+    try {
+      const { data } = await betterFetch<Session>(
+        "/api/auth/get-session",
+        {
+          baseURL: process.env.NEXT_PUBLIC_BETTER_AUTH_URL,
+          headers: {
+            cookie: request.headers.get("cookie") || ""
+          }
         }
-      }
-    );
+      );
+      session = data ?? null;
+    } catch {
+      // API unreachable — treat as unauthenticated
+      session = null;
+    }
 
     // If Auth route and Already authenticated,
     // Redirect back to appropiate path

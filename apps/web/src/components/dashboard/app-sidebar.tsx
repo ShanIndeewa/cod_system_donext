@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import Image from "next/image";
-import { getUserDetails } from "./get-user-details";
+import { useUserDetails } from "./get-user-details";
 
 const data = {
   navMain: [
@@ -94,7 +94,7 @@ const data = {
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const activeOrg = authClient.useActiveOrganization();
-  const user = getUserDetails();
+  const user = useUserDetails();
 
   return (
     <Sidebar collapsible="offcanvas" {...props}>

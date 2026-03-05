@@ -5,29 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1770196989001,
-      "tag": "0000_real_vanisher",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1770708632559,
-      "tag": "0001_happy_hardball",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1770716455474,
-      "tag": "0002_fantastic_diamondback",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1770796148063,
-      "tag": "0003_known_archangel",
+      "when": 1772697375962,
+      "tag": "0000_yielding_ken_ellis",
       "breakpoints": true
     }
   ]

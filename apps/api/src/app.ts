@@ -37,12 +37,15 @@ try {
 
   fallback.all("*", (c) => {
     return c.json(
-      { error: "Internal Server Error: Initialization Failed" },
+      {
+        error: "Internal Server Error: Initialization Failed",
+        details: error instanceof Error ? error.message : String(error)
+      },
       500
     );
   });
 
-  throw error;
+  app = fallback as unknown as OpenAPIHono<APIBindings>;
 }
 
 export default app;

@@ -13,7 +13,7 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { PiBuilding } from "react-icons/pi";
-import { getUserDetails } from "./get-user-details";
+import { useUserDetails } from "./get-user-details";
 
 import {
   IconBox,
@@ -33,7 +33,7 @@ const data = {
 export function AdminSidebar({
   ...props
 }: React.ComponentProps<typeof Sidebar>) {
-  const user = getUserDetails();
+  const user = useUserDetails();
   return (
     <Sidebar collapsible="offcanvas" {...props}>
       <SidebarHeader>

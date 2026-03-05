@@ -62,9 +62,22 @@ export function setupAPI(): OpenAPIHono<APIBindings> {
   });
 
   // Register BetterAuth Routing for API
-  api.on(["POST", "GET"], "/auth/*", (c) => {
-    const auth = getAuth();
-    return auth.handler(c.req.raw);
+  api.on(["POST", "GET"], "/auth/*", async (c) => {
+    try {
+      const auth = getAuth();
+      const response = await auth.handler(c.req.raw);
+      if (response.status >= 500) {
+        const body = await response.clone().text();
+        console.error("[BetterAuth] 5xx response:", response.status, body);
+      }
+      return response;
+    } catch (error) {
+      console.error("[BetterAuth] Handler error:", error);
+      return c.json(
+        { error: "Authentication service error", details: error instanceof Error ? error.message : String(error) },
+        500
+      );
+    }
   });
 
   // Error Handling Middleware

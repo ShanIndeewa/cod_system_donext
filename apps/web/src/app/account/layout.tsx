@@ -7,7 +7,12 @@ export default async function AccountPageLayout({
   hotel?: React.ReactNode;
   user?: React.ReactNode;
 }) {
-  const userType = await getUserType();
+  let userType = null;
+  try {
+    userType = await getUserType();
+  } catch {
+    userType = null;
+  }
 
   return <div>{userType === "hotelOwner" ? hotel : user}</div>;
 }

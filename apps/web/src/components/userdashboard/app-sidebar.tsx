@@ -3,7 +3,7 @@
 import { IconBox, IconBuildings } from "@tabler/icons-react";
 import * as React from "react";
 
-import { getUserDetails } from "@/components/dashboard/get-user-details";
+import { useUserDetails } from "@/components/dashboard/get-user-details";
 import { NavDocuments } from "@/components/dashboard/nav-documents";
 import { NavMain } from "@/components/dashboard/nav-main";
 import { NavSecondary } from "@/components/dashboard/nav-secondary";
@@ -103,7 +103,7 @@ const data = {
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const activeOrg = authClient.useActiveOrganization();
-  const user = getUserDetails();
+  const user = useUserDetails();
 
   return (
     <Sidebar collapsible="offcanvas" {...props}>
