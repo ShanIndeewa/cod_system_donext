@@ -19,10 +19,10 @@ export default function DashboardLayout({ children }: Props) {
       }
     >
       <AdminSidebar variant="inset" />
-      <SidebarInset className="bg-background">
+      <SidebarInset className="bg-background min-w-0">
         <SiteHeader />
 
-        <div className="flex flex-1 flex-col">{children}</div>
+        <div className="flex flex-1 flex-col min-w-0 overflow-x-hidden">{children}</div>
       </SidebarInset>
     </SidebarProvider>
   );

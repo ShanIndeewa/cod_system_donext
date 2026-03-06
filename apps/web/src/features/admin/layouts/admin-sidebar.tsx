@@ -19,12 +19,14 @@ import {
   IconBox,
   IconUserSearch,
   IconBuilding,
+  IconShoppingCart,
 } from "@tabler/icons-react";
 import { AdminSidebarNavGroup } from "./sidebar-nav";
 
 const data = {
   main: [
     { name: "Leads", icon: IconUserSearch, url: "/admin/lead" },
+    { name: "Orders", icon: IconShoppingCart, url: "/admin/orders" },
     { name: "Products", icon: IconBox, url: "/admin/product" },
     { name: "Warehouses", icon: IconBuilding, url: "/admin/warehouse" },
   ],

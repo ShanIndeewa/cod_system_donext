@@ -74,7 +74,9 @@ export const create: APIRouteHandler<CreateRoute> = async (c) => {
     const created = await db.insert(orders).values({
       ...body,
       userId: user.id,
-      organizationId: session.activeOrganizationId,
+      organizationId: session.activeOrganizationId || null,
+      customerId: null,      // no customer selector yet; always null
+      createdBy: user.id,    // always the authenticated user
     }).returning();
 
     if (created.length === 0) {
