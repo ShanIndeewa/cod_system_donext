@@ -8,7 +8,10 @@ import { router } from "../src/registry";
 // Establish directory structure
 const BUILDERS_DIR = import.meta.dir;
 const API_ROOT = resolve(BUILDERS_DIR, "..");
-const DIST = resolve(API_ROOT, "dist");
+// Use Vercel Build Output API v3 — output goes into .vercel/output/
+const VERCEL_OUTPUT = resolve(API_ROOT, ".vercel", "output");
+const FUNC_DIR = resolve(VERCEL_OUTPUT, "functions", "index.func");
+const DIST = FUNC_DIR; // bundle target is the function directory
 const PUBLIC = resolve(API_ROOT, "public");
 
 async function build() {
@@ -30,16 +33,9 @@ async function build() {
       format: "esm",
       splitting: false,
       minify: false,
-      sourcemap: "external",
-      external: [
-        "hono",
-        "hono/*",
-        "@hono/zod-openapi",
-        "@scalar/hono-api-reference",
-        "stoker",
-        "@neondatabase/serverless",
-        "ws"
-      ],
+      sourcemap: "none",
+      // Bundle everything — Vercel Build Output API v3 does NOT auto-install
+      // function-level package.json deps, so all deps must be inlined.
       naming: {
         entry: "index.js"
       }
@@ -56,27 +52,37 @@ async function build() {
     console.log("✓ API bundled successfully");
     console.log(`✓ Generated ${result.outputs.length} file(s)\n`);
 
-    // Create minimal package.json for deployment
-    console.log("📝 Creating package.json for deployment...");
+    // --- Vercel Build Output API v3 ---
 
-    const deployPackageJson = {
-      type: "module",
-      dependencies: {
-        hono: "^4.10.7",
-        "@hono/zod-openapi": "^1.1.5",
-        "@scalar/hono-api-reference": "^0.9.26",
-        stoker: "^2.0.1",
-        "@neondatabase/serverless": "^1.0.2",
-        ws: "^8.18.3"
-      }
-    };
-
+    // 1. Write .vc-config.json so Vercel treats this directory as a Node.js function
+    console.log("📝 Writing .vc-config.json...");
     await Bun.write(
-      resolve(DIST, "package.json"),
-      JSON.stringify(deployPackageJson, null, 2)
+      resolve(FUNC_DIR, ".vc-config.json"),
+      JSON.stringify({ runtime: "nodejs20.x", handler: "index.js", launcherType: "Nodejs" }, null, 2)
     );
+    console.log("✓ .vc-config.json created\n");
 
+    // 2. Write function-level package.json — type:module so Node.js treats it as ESM.
+    // No dependencies needed since everything is bundled into index.js.
+    console.log("📝 Writing package.json for function...");
+    await Bun.write(
+      resolve(FUNC_DIR, "package.json"),
+      JSON.stringify({ type: "module" }, null, 2)
+    );
     console.log("✓ package.json created\n");
+
+    // 3. Write top-level config.json with a catch-all route to this function
+    console.log("📝 Writing .vercel/output/config.json...");
+    await Bun.write(
+      resolve(VERCEL_OUTPUT, "config.json"),
+      JSON.stringify({
+        version: 3,
+        routes: [
+          { src: "/(.*)", dest: "/index" }
+        ]
+      }, null, 2)
+    );
+    console.log("✓ config.json created\n");
 
     // Generate open api documentation
     console.log("📄 Generating OpenAPI documentation...");

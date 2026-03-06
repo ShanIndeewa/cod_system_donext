@@ -19,9 +19,7 @@ import type {
 } from "@/routes/tasks.route";
 
 // Get all tasks as paginated response handler
-// @ts-ignore
 export const list: APIRouteHandler<ListRoute> = async (c) => {
-const db = c.get("db");
   try {
     const db = c.get("db");
     const queryParams = c.req.valid("query");
@@ -45,9 +43,9 @@ const db = c.get("db");
 };
 
 // Create new task handler
-// @ts-ignore
 export const create: APIRouteHandler<CreateRoute> = async (c) => {
-const db = c.get("db");
+const db= c.get("db");
+
   try {
     const db = c.get("db");
     const session = c.get("session");
@@ -146,8 +144,6 @@ export const patch: APIRouteHandler<PatchRoute> = async (c) => {
 
 // Delete task handler
 export const remove: APIRouteHandler<RemoveRoute> = async (c) => {
-
-const db = c.get("db");
   try {
     const db = c.get("db");
     const session = c.get("session");

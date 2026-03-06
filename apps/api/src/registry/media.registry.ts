@@ -1,6 +1,6 @@
 import { createAPIRouter } from "@/lib/setup-api";
 
-import * as handlers from "@/handlers/media.handler";
+import * as handlers from "@/handlers/media.handlers";
 import * as routes from "@/routes/media.routes";
 
 const router = createAPIRouter()

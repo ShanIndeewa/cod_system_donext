@@ -35,7 +35,7 @@ const router = createAPIRouter().openapi(
 
     return c.json(
       {
-        message: `Context Database Result: ${result?.toString}`,
+        message: `Context Database Result: ${result?.rows[0]?.text}`,
         auth: {
           user,
           session

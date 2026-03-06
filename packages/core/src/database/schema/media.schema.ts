@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import { integer, pgEnum, pgTable, text } from "drizzle-orm/pg-core";
 import { timestamps } from "./helpers";
-import { users } from "./auth.schema";
 
 export const mediaTypeEnum = pgEnum("media_type", [
   "image",
@@ -18,10 +17,6 @@ export const media = pgTable("media", {
   type: mediaTypeEnum("type").notNull(),
   filename: text("filename").notNull(),
   size: integer("size").notNull(),
-
-  uploadedBy: text("uploaded_by").references(() => users.id, {
-    onDelete: "set null"
-  }),
 
   ...timestamps
 });

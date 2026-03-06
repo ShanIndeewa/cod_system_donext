@@ -3,7 +3,7 @@ import { betterAuth } from "better-auth";
 
 import { type Database } from "../database";
 import * as authSchema from "../database/schema/auth.schema";
-import { admin, openAPI, organization } from "better-auth/plugins";
+import { admin, openAPI } from "better-auth/plugins";
 
 export interface AuthConfigurations {
   database: Database;
@@ -21,8 +21,11 @@ export function configAuth(config: AuthConfigurations) {
     trustedOrigins: [
       "http://localhost:3000",
       "http://localhost:4000",
-      // "https://bunplate-web.vercel.app",
-      // "https://bunplate-api.vercel.app",
+      ...(process.env.CLIENT_URL ? [process.env.CLIENT_URL] : []),
+      // Extra origins from env (comma-separated)
+      ...(process.env.TRUSTED_ORIGINS
+        ? process.env.TRUSTED_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean)
+        : [])
     ],
 
     database: drizzleAdapter(config.database, {
@@ -31,7 +34,7 @@ export function configAuth(config: AuthConfigurations) {
       usePlural: true
     }),
     secret: config.secret,
-    plugins: [admin(), openAPI(), organization(), ...(config.plugins || [])],
+    plugins: [admin(), openAPI(), ...(config.plugins || [])],
 
     emailAndPassword: {
       enabled: true
@@ -51,14 +54,14 @@ export function configAuth(config: AuthConfigurations) {
       crossSubDomainCookies: isProduction
         ? {
             enabled: true,
-            domain: ".donext.org"
+            domain: ".vercel.app" // Share cookies across *.vercel.app subdomains
           }
         : undefined,
       defaultCookieAttributes: {
         sameSite: isProduction ? "none" : "lax",
         secure: isProduction,
         httpOnly: true,
-        partitioned: isProduction
+        ...(isProduction ? { partitioned: true } : {})
       }
     }
   });
@@ -67,5 +70,3 @@ export function configAuth(config: AuthConfigurations) {
 }
 
 export type AuthInstance = ReturnType<typeof configAuth>;
-
-export type Session = AuthInstance["$Infer"]["Session"]

@@ -7,13 +7,13 @@ import {
   errorMessageSchema,
   getPaginatedSchema,
   queryParamsSchema,
-  
-  stringIdParamSchema,
-    mediaSchema,
+  stringIdParamSchema
+} from "core/zod";
+import {
+  mediaSchema,
   mediaUpdateSchema,
   mediaUploadSchema
 } from "core/zod";
-import { authMiddleware } from "@/middlewares/auth.middleware";
 
 const tags: string[] = ["Media"];
 
@@ -66,7 +66,6 @@ export const create = createRoute({
   summary: "Create media",
   method: "post",
   path: "/",
-  middleware: [authMiddleware],
   request: {
     body: jsonContentRequired(mediaUploadSchema, "Create uploaded media")
   },
@@ -89,7 +88,6 @@ export const update = createRoute({
   summary: "Update Media",
   method: "patch",
   path: "/:id",
-  middleware: [authMiddleware],
   request: {
     params: stringIdParamSchema,
     body: jsonContentRequired(mediaUpdateSchema, "Update media details schema")
@@ -110,7 +108,6 @@ export const remove = createRoute({
   summary: "Remove Media",
   method: "delete",
   path: "/:id",
-  middleware: [authMiddleware],
   request: {
     params: stringIdParamSchema
   },

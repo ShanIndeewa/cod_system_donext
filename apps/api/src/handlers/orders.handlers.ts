@@ -1,178 +1,757 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+//@ts-nocheck
+import { and, desc, eq, sql } from "drizzle-orm";
 import * as HttpStatusCodes from "stoker/http-status-codes";
-import * as HttpStatusPhrases from "stoker/http-status-phrases";
-
-import { orders } from "core/database/schema";
-import { prepareQueryParams } from "core/zod";
-import { desc, sql, and, ilike, eq } from "drizzle-orm";
 
 import { APIRouteHandler } from "@/types";
+
+import {
+  cartItems,
+  carts,
+  generateOrderNumber,
+  orderItems,
+  orders,
+  orderStatusHistory,
+  products,
+  productVariants
+} from "core/database/schema";
+
 import type {
+  CalculateTotalsRoute,
+  CancelOrderRoute,
+  CheckoutRoute,
+  GetOrderByIdRoute,
+  GetUserOrdersRoute,
   ListRoute,
-  CreateRoute,
-  GetOneRoute,
-  PatchRoute,
-  RemoveRoute
+  UpdateOrderStatusRoute
 } from "@/routes/orders.routes";
 
-// Get all orders as paginated response handler
-// @ts-ignore
+/**
+ * List all orders (admin only)
+ */
+
 export const list: APIRouteHandler<ListRoute> = async (c) => {
-  try {
-    const db = c.get("db");
-    const queryParams = c.req.valid("query");
-    const { limit, offset, search, sort, page } = prepareQueryParams(queryParams);
+  const db= c.get("db");
 
-    const allEntries = await db.query.orders.findMany({
-      limit,
-      offset,
-      where: (fields, { ilike, and }) => {
-        const conditions = [];
-        if (search) {
-          conditions.push(ilike(fields.orderNumber, `%${search}%`));
+  const user = c.get("user");
+  const {
+    page = "1",
+    limit = "10",
+    sort = "asc",
+    status,
+    paymentStatus,
+    userId
+  } = c.req.valid("query");
+
+  if (!user) {
+    return c.json(
+      { message: "Unauthorized: User not found" },
+      HttpStatusCodes.UNAUTHORIZED
+    );
+  }
+
+  if (user.role !== "admin") {
+    return c.json(
+      { message: "Forbidden: Admins only can access this route" },
+      HttpStatusCodes.FORBIDDEN
+    );
+  }
+
+  // Convert to numbers and validate
+  const pageNum = Math.max(1, parseInt(page));
+  const limitNum = Math.max(1, Math.min(100, parseInt(limit))); // Cap at 100 items
+  const offset = (pageNum - 1) * limitNum;
+
+  // Build where conditions
+  const whereConditions = [];
+  if (status) {
+    whereConditions.push(eq(orders.orderStatus, status));
+  }
+  if (paymentStatus) {
+    whereConditions.push(eq(orders.paymentStatus, paymentStatus));
+  }
+  if (userId) {
+    whereConditions.push(eq(orders.userId, userId));
+  }
+
+  const whereClause =
+    whereConditions.length > 0 ? and(...whereConditions) : undefined;
+
+  // Get orders with pagination
+  const ordersList = await db.query.orders.findMany({
+    where: whereClause,
+    with: {
+      items: {
+        with: {
+          product: {
+            with: {
+              images: true,
+              variants: true
+            }
+          },
+          variant: true
         }
-        return conditions.length > 0 ? and(...conditions) : undefined;
       },
-      orderBy: (fields) => (sort === "asc" ? fields.createdAt : desc(fields.createdAt))
-    });
+      statusHistory: {
+        orderBy: (fields) => desc(fields.createdAt)
+      }
+    },
+    limit: limitNum,
+    offset,
+    orderBy: (fields) => {
+      return sort === "desc" ? desc(fields.createdAt) : fields.createdAt;
+    }
+  });
 
-    const totalCountQuery = await db
-      .select({ count: sql<number>`count(*)` })
-      .from(orders)
-      .where(search ? and(ilike(orders.orderNumber, `%${search}%`)) : undefined);
+  console.log({ ordersList });
 
-    const totalEntries = totalCountQuery[0]?.count || 0;
-    const totalPages = Math.ceil(totalEntries / limit);
+  // Get total count for pagination
+  const totalCountResult = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(orders)
+    .where(whereClause);
 
+  const totalCount = totalCountResult[0]?.count || 0;
+  const totalPages = Math.ceil(totalCount / limitNum);
+
+  return c.json(
+    {
+      data: ordersList,
+      meta: {
+        currentPage: pageNum,
+        totalPages,
+        totalCount,
+        limit: limitNum
+      }
+    },
+    HttpStatusCodes.OK
+  );
+};
+
+/**
+ * Get user's orders
+ */
+export const getUserOrders: APIRouteHandler<GetUserOrdersRoute> = async (c) => {
+  const db= c.get("db");
+
+  const user = c.get("user");
+  const { page = "1", limit = "10", sort = "desc" } = c.req.valid("query");
+
+  if (!user) {
     return c.json(
-      {
-        data: allEntries,
-        meta: { currentPage: page, limit, totalCount: totalEntries, totalPages }
+      { message: "Unauthorized: User not found" },
+      HttpStatusCodes.UNAUTHORIZED
+    );
+  }
+
+  // Convert to numbers and validate
+  const pageNum = Math.max(1, parseInt(page));
+  const limitNum = Math.max(1, Math.min(100, parseInt(limit))); // Cap at 100 items
+  const offset = (pageNum - 1) * limitNum;
+
+  // Get user's orders with pagination
+  const userOrders = await db.query.orders.findMany({
+    where: eq(orders.userId, user.id),
+    with: {
+      items: {
+        with: {
+          product: {
+            with: {
+              images: true,
+              variants: true
+            }
+          },
+          variant: true
+        }
       },
-      HttpStatusCodes.OK
-    );
-  } catch (error) {
-    return c.json(
-      { message: (error as Error).message || HttpStatusPhrases.INTERNAL_SERVER_ERROR },
-      HttpStatusCodes.INTERNAL_SERVER_ERROR
-    );
-  }
+      statusHistory: {
+        orderBy: (fields) => desc(fields.createdAt)
+      }
+    },
+    limit: limitNum,
+    offset,
+    orderBy: (fields) => {
+      return sort === "desc" ? desc(fields.createdAt) : fields.createdAt;
+    }
+  });
+
+  // Get total count for pagination
+  const totalCountResult = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(orders)
+    .where(eq(orders.userId, user.id));
+
+  const totalCount = totalCountResult[0]?.count || 0;
+  const totalPages = Math.ceil(totalCount / limitNum);
+
+  return c.json(
+    {
+      data: userOrders,
+      meta: {
+        currentPage: pageNum,
+        totalPages,
+        totalCount,
+        limit: limitNum
+      }
+    },
+    HttpStatusCodes.OK
+  );
 };
 
-// Create new order handler
-// @ts-ignore
-export const create: APIRouteHandler<CreateRoute> = async (c) => {
-  try {
-    const db = c.get("db");
-    const session = c.get("session");
-    const user = c.get("user");
-    const body = c.req.valid("json");
+/**
+ * Get order by ID
+ */
+export const getOrderById: APIRouteHandler<GetOrderByIdRoute> = async (c) => {
+  const db= c.get("db");
 
-    if (!session || !user) {
-      return c.json({ message: HttpStatusPhrases.UNAUTHORIZED }, HttpStatusCodes.UNAUTHORIZED);
-    }
+  const user = c.get("user");
+  const { id } = c.req.valid("param");
 
-    const created = await db.insert(orders).values({
-      ...body,
-      userId: user.id,
-      organizationId: session.activeOrganizationId || null,
-      customerId: null,      // no customer selector yet; always null
-      createdBy: user.id,    // always the authenticated user
-    }).returning();
-
-    if (created.length === 0) {
-      throw new Error("Failed to create order");
-    }
-
-    return c.json(created[0], HttpStatusCodes.CREATED);
-  } catch (error) {
+  if (!user) {
     return c.json(
-      { message: (error as Error).message || HttpStatusPhrases.INTERNAL_SERVER_ERROR },
-      HttpStatusCodes.INTERNAL_SERVER_ERROR
+      { message: "Unauthorized: User not found" },
+      HttpStatusCodes.UNAUTHORIZED
     );
   }
+
+  const order = await db.query.orders.findFirst({
+    where: eq(orders.id, id),
+    with: {
+      items: {
+        with: {
+          product: {
+            with: {
+              images: true,
+              variants: true
+            }
+          },
+          variant: true
+        }
+      },
+      statusHistory: {
+        orderBy: (fields) => desc(fields.createdAt)
+      }
+    }
+  });
+
+  if (!order) {
+    return c.json({ message: "Order not found" }, HttpStatusCodes.NOT_FOUND);
+  }
+
+  // Check if user can access this order (owner or admin)
+  if (user.role !== "admin" && order.userId !== user.id) {
+    return c.json(
+      { message: "You don't have permission to view this order" },
+      HttpStatusCodes.FORBIDDEN
+    );
+  }
+
+  return c.json(order, HttpStatusCodes.OK);
 };
 
-// Get single order by ID handler
-export const getOne: APIRouteHandler<GetOneRoute> = async (c) => {
-  try {
-    const db = c.get("db");
-    const { id } = c.req.valid("param");
+/**
+ * Calculate order totals from current cart
+ */
+export const calculateTotals: APIRouteHandler<CalculateTotalsRoute> = async (c) => {
+  const db= c.get("db");
 
-    const entry = await db.query.orders.findFirst({
-      where: (fields) => eq(fields.id, id)
+  const user = c.get("user");
+
+  if (!user) {
+    return c.json(
+      { message: "Unauthorized: User not found" },
+      HttpStatusCodes.UNAUTHORIZED
+    );
+  }
+
+  // Get user's cart with items
+  const userCart = await db.query.carts.findFirst({
+    where: eq(carts.userId, user.id),
+    with: {
+      items: {
+        with: {
+          product: true,
+          variant: true
+        }
+      }
+    }
+  });
+
+  if (!userCart || !userCart.items || userCart.items.length === 0) {
+    return c.json(
+      { message: "Empty cart or invalid cart items" },
+      HttpStatusCodes.BAD_REQUEST
+    );
+  }
+
+  // Calculate totals
+  let subtotal = 0;
+  let itemCount = 0;
+
+  for (const item of userCart.items) {
+    const price = item.variant?.price || item.product.price;
+    const itemTotal = parseFloat(price) * item.quantity;
+    subtotal += itemTotal;
+    itemCount += item.quantity;
+  }
+
+  // Calculate additional charges
+  const shippingCost = calculateShippingCost(subtotal); // You can implement shipping logic
+  const taxAmount = calculateTaxAmount(subtotal); // You can implement tax logic
+  const discountAmount = 0; // You can implement discount logic
+  const totalAmount = subtotal + shippingCost + taxAmount - discountAmount;
+
+  return c.json(
+    {
+      subtotal,
+      shippingCost,
+      taxAmount,
+      discountAmount,
+      totalAmount,
+      itemCount
+    },
+    HttpStatusCodes.OK
+  );
+};
+
+/**
+ * Checkout cart and create order
+ */
+export const checkout: APIRouteHandler<CheckoutRoute> = async (c) => {
+  const db= c.get("db");
+
+  const user = c.get("user");
+  const checkoutData = c.req.valid("json");
+
+  if (!user) {
+    return c.json(
+      { message: "Unauthorized: User not found" },
+      HttpStatusCodes.UNAUTHORIZED
+    );
+  }
+
+  // Get user's cart with items
+  const userCart = await db.query.carts.findFirst({
+    where: eq(carts.userId, user.id),
+    with: {
+      items: {
+        with: {
+          product: true,
+          variant: true
+        }
+      }
+    }
+  });
+
+  if (!userCart || !userCart.items || userCart.items.length === 0) {
+    return c.json(
+      { message: "Invalid checkout data or empty cart" },
+      HttpStatusCodes.BAD_REQUEST
+    );
+  }
+
+  // Validate stock availability
+  for (const item of userCart.items) {
+    const currentStock =
+      item.variant?.stockQuantity || item.product.stockQuantity || 0;
+
+    if (currentStock < item.quantity) {
+      return c.json(
+        { message: `Insufficient stock for ${item.product.name}` },
+        HttpStatusCodes.BAD_REQUEST
+      );
+    }
+  }
+
+  // Calculate totals
+  let subtotal = 0;
+  const orderItemsData: {
+    productId: string;
+    variantId: string | null;
+    productName: string;
+    variantName: string | null;
+    productSku: string | null;
+    quantity: number;
+    unitPrice: string;
+    totalPrice: string;
+    productSnapshot: {
+      product: {
+        tags: string | null;
+        description: string | null;
+        name: string;
+        createdAt: Date;
+        updatedAt: Date | null;
+        id: string;
+        slug: string;
+        shortDescription: string | null;
+        price: string;
+        sku: string | null;
+        reservedQuantity: number | null;
+        stockQuantity: number | null;
+        minStockLevel: number | null;
+        weight: string | null;
+        dimensions: string | null;
+        categoryId: string;
+        isActive: boolean | null;
+        isFeatured: boolean | null;
+        requiresShipping: boolean | null;
+        metaTitle: string | null;
+        metaDescription: string | null;
+      };
+      variant: {
+        name: string;
+        createdAt: Date;
+        updatedAt: Date | null;
+        id: string;
+        productId: string;
+        price: string | null;
+        sku: string | null;
+        stockQuantity: number | null;
+        isActive: boolean | null;
+        comparePrice: string | null;
+        attributes: string | null;
+      } | null;
+    };
+  }[] = [];
+
+  for (const item of userCart.items) {
+    const price = item.variant?.price || item.product.price;
+    const itemTotal = parseFloat(price) * item.quantity;
+    subtotal += itemTotal;
+
+    orderItemsData.push({
+      productId: item.productId,
+      variantId: item.variantId,
+      productName: item.product.name,
+      variantName: item.variant?.name || null,
+      productSku: item.variant?.sku || item.product.sku,
+      quantity: item.quantity,
+      unitPrice: price,
+      totalPrice: itemTotal.toFixed(2),
+      productSnapshot: {
+        product: item.product,
+        variant: item.variant
+      }
     });
-
-    if (!entry) {
-      return c.json({ message: "Order not found!" }, HttpStatusCodes.NOT_FOUND);
-    }
-
-    return c.json(entry, HttpStatusCodes.OK);
-  } catch (error) {
-    return c.json(
-      { message: (error as Error).message || HttpStatusPhrases.INTERNAL_SERVER_ERROR },
-      HttpStatusCodes.INTERNAL_SERVER_ERROR
-    );
   }
-};
 
-// Update order handler
-export const patch: APIRouteHandler<PatchRoute> = async (c) => {
+  const shippingCost = calculateShippingCost(subtotal);
+  const taxAmount = calculateTaxAmount(subtotal);
+  const discountAmount = 0; // Implement discount logic if needed
+  const totalAmount = subtotal + shippingCost + taxAmount - discountAmount;
+
+  // Use billing address if provided, otherwise use shipping address
+  const billingAddress =
+    checkoutData.billingAddress || checkoutData.shippingAddress;
+
   try {
-    const db = c.get("db");
-    const session = c.get("session");
-
-    if (!session) {
-      return c.json({ message: HttpStatusPhrases.UNAUTHORIZED }, HttpStatusCodes.UNAUTHORIZED);
-    }
-
-    const body = c.req.valid("json");
-    const { id } = c.req.valid("param");
-
-    const updated = await db
-      .update(orders)
-      .set(body)
-      .where(eq(orders.id, id))
+    // Create order
+    const [newOrder] = await db
+      .insert(orders)
+      .values({
+        orderNumber: generateOrderNumber(),
+        userId: user.id,
+        customerEmail: checkoutData.customerEmail,
+        customerName: checkoutData.customerName,
+        customerPhone: checkoutData.customerPhone,
+        subtotal: subtotal.toFixed(2),
+        shippingCost: shippingCost.toFixed(2),
+        taxAmount: taxAmount.toFixed(2),
+        discountAmount: discountAmount.toFixed(2),
+        totalAmount: totalAmount.toFixed(2),
+        orderStatus: "pending",
+        paymentStatus: "pending",
+        shippingAddress: checkoutData.shippingAddress,
+        billingAddress: billingAddress,
+        paymentMethod: checkoutData.paymentMethod,
+        notes: checkoutData.notes
+      })
       .returning();
 
-    if (updated.length === 0) {
-      return c.json({ message: "Order not found!" }, HttpStatusCodes.NOT_FOUND);
+    if (!newOrder) {
+      throw new Error("Order creation failed");
     }
 
-    return c.json(updated[0], HttpStatusCodes.OK);
-  } catch (error) {
-    return c.json(
-      { message: (error as Error).message || HttpStatusPhrases.INTERNAL_SERVER_ERROR },
-      HttpStatusCodes.INTERNAL_SERVER_ERROR
-    );
-  }
-};
-
-// Delete order handler
-export const remove: APIRouteHandler<RemoveRoute> = async (c) => {
-  try {
-    const db = c.get("db");
-    const session = c.get("session");
-
-    if (!session) {
-      return c.json({ message: HttpStatusPhrases.UNAUTHORIZED }, HttpStatusCodes.UNAUTHORIZED);
-    }
-
-    const { id } = c.req.valid("param");
-
-    const deleted = await db
-      .delete(orders)
-      .where(eq(orders.id, id))
+    // Create order items
+    const createdOrderItems = await db
+      .insert(orderItems)
+      .values(
+        orderItemsData.map((item) => ({
+          orderId: newOrder.id,
+          ...item
+        }))
+      )
       .returning();
 
-    if (deleted.length === 0) {
-      return c.json({ message: "Order not found!" }, HttpStatusCodes.NOT_FOUND);
+    // Create initial status history entry
+    await db.insert(orderStatusHistory).values({
+      orderId: newOrder.id,
+      fromStatus: null,
+      toStatus: "pending",
+      notes: "Order created",
+      changedBy: user.id
+    });
+
+    // Update product stock
+    for (const item of userCart.items) {
+      if (item.variantId) {
+        await db
+          .update(productVariants)
+          .set({
+            stockQuantity: sql`${productVariants.stockQuantity} - ${item.quantity}`,
+            updatedAt: new Date()
+          })
+          .where(eq(productVariants.id, item.variantId));
+      } else {
+        await db
+          .update(products)
+          .set({
+            stockQuantity: sql`${products.stockQuantity} - ${item.quantity}`,
+            updatedAt: new Date()
+          })
+          .where(eq(products.id, item.productId));
+      }
     }
 
-    return c.json(HttpStatusCodes.NO_CONTENT);
+    // Clear user's cart
+    await db.delete(cartItems).where(eq(cartItems.cartId, userCart.id));
+
+    const result = { newOrder, createdOrderItems };
+
+    // Fetch the complete order with relations
+    const completeOrder = await db.query.orders.findFirst({
+      where: eq(orders.id, result.newOrder.id),
+      with: {
+        items: {
+          with: {
+            product: true,
+            variant: true
+          }
+        },
+        statusHistory: {
+          orderBy: (fields) => desc(fields.createdAt)
+        }
+      }
+    });
+
+    return c.json(completeOrder, HttpStatusCodes.OK);
   } catch (error) {
+    console.error("Checkout error:", error);
     return c.json(
-      { message: (error as Error).message || HttpStatusPhrases.INTERNAL_SERVER_ERROR },
+      { message: "Something went wrong during checkout" },
       HttpStatusCodes.INTERNAL_SERVER_ERROR
     );
   }
 };
+
+/**
+ * Update order status (admin only)
+ */
+export const updateOrderStatus: APIRouteHandler<UpdateOrderStatusRoute> = async (c) => {
+  const db= c.get("db");
+
+  const user = c.get("user");
+  const { id } = c.req.valid("param");
+  const updateData = c.req.valid("json");
+
+  if (!user) {
+    return c.json(
+      { message: "Unauthorized: User not found" },
+      HttpStatusCodes.UNAUTHORIZED
+    );
+  }
+
+  if (user.role !== "admin") {
+    return c.json(
+      { message: "Forbidden: Admins only can update order status" },
+      HttpStatusCodes.FORBIDDEN
+    );
+  }
+
+  // Get current order
+  const currentOrder = await db.query.orders.findFirst({
+    where: eq(orders.id, id)
+  });
+
+  if (!currentOrder) {
+    return c.json({ message: "Order not found" }, HttpStatusCodes.NOT_FOUND);
+  }
+
+  try {
+    const updateFields: any = {};
+
+    if (updateData.orderStatus) {
+      updateFields.orderStatus = updateData.orderStatus;
+      if (updateData.orderStatus === "shipped") updateFields.shippedAt = new Date();
+      else if (updateData.orderStatus === "delivered") updateFields.deliveredAt = new Date();
+      else if (updateData.orderStatus === "cancelled") updateFields.cancelledAt = new Date();
+    }
+    if (updateData.paymentStatus) updateFields.paymentStatus = updateData.paymentStatus;
+    if (updateData.trackingNumber) updateFields.trackingNumber = updateData.trackingNumber;
+    if (updateData.carrierName) updateFields.carrierName = updateData.carrierName;
+
+    await db.update(orders).set({ ...updateFields, updatedAt: new Date() }).where(eq(orders.id, id));
+
+    if (updateData.orderStatus && updateData.orderStatus !== currentOrder.orderStatus) {
+      await db.insert(orderStatusHistory).values({
+        orderId: id,
+        fromStatus: currentOrder.orderStatus,
+        toStatus: updateData.orderStatus,
+        notes: updateData.notes || `Status updated to ${updateData.orderStatus}`,
+        changedBy: user.id
+      });
+    }
+
+    // Fetch updated order
+    const updatedOrder = await db.query.orders.findFirst({
+      where: eq(orders.id, id),
+      with: {
+        items: {
+          with: {
+            product: true,
+            variant: true
+          }
+        },
+        statusHistory: {
+          orderBy: (fields) => desc(fields.createdAt)
+        }
+      }
+    });
+
+    return c.json(updatedOrder, HttpStatusCodes.OK);
+  } catch (error) {
+    console.error("Update order status error:", error);
+    return c.json(
+      { message: "Something went wrong" },
+      HttpStatusCodes.INTERNAL_SERVER_ERROR
+    );
+  }
+};
+
+/**
+ * Cancel order
+ */
+export const cancelOrder: APIRouteHandler<CancelOrderRoute> = async (c) => {
+  const db= c.get("db");
+
+  const user = c.get("user");
+  const { id } = c.req.valid("param");
+  const { reason } = c.req.valid("json");
+
+  if (!user) {
+    return c.json(
+      { message: "Unauthorized: User not found" },
+      HttpStatusCodes.UNAUTHORIZED
+    );
+  }
+
+  // Get current order
+  const currentOrder = await db.query.orders.findFirst({
+    where: eq(orders.id, id),
+    with: {
+      items: {
+        with: {
+          product: true,
+          variant: true
+        }
+      }
+    }
+  });
+
+  if (!currentOrder) {
+    return c.json({ message: "Order not found" }, HttpStatusCodes.NOT_FOUND);
+  }
+
+  // Check if user can cancel this order (owner or admin)
+  if (user.role !== "admin" && currentOrder.userId !== user.id) {
+    return c.json(
+      { message: "You don't have permission to cancel this order" },
+      HttpStatusCodes.FORBIDDEN
+    );
+  }
+
+  // Check if order can be cancelled
+  const cancellableStatuses = ["pending", "confirmed"];
+  if (!cancellableStatuses.includes(currentOrder.orderStatus)) {
+    return c.json(
+      { message: "Order cannot be cancelled" },
+      HttpStatusCodes.BAD_REQUEST
+    );
+  }
+
+  try {
+    await db.update(orders).set({ orderStatus: "cancelled", cancelledAt: new Date() }).where(eq(orders.id, id));
+
+    await db.insert(orderStatusHistory).values({
+      orderId: id,
+      fromStatus: currentOrder.orderStatus,
+      toStatus: "cancelled",
+      notes: reason || "Order cancelled by user",
+      changedBy: user.id
+    });
+
+    // Restore product stock
+    for (const item of currentOrder.items) {
+      if (item.variantId) {
+        await db
+          .update(productVariants)
+          .set({
+            stockQuantity: sql`${productVariants.stockQuantity} + ${item.quantity}`,
+            updatedAt: new Date()
+          })
+          .where(eq(productVariants.id, item.variantId));
+      } else {
+        await db
+          .update(products)
+          .set({
+            stockQuantity: sql`${products.stockQuantity} + ${item.quantity}`,
+            updatedAt: new Date()
+          })
+          .where(eq(products.id, item.productId));
+      }
+    }
+
+    // Fetch updated order
+    const cancelledOrder = await db.query.orders.findFirst({
+      where: eq(orders.id, id),
+      with: {
+        items: {
+          with: {
+            product: true,
+            variant: true
+          }
+        },
+        statusHistory: {
+          orderBy: (fields) => desc(fields.createdAt)
+        }
+      }
+    });
+
+    return c.json(cancelledOrder, HttpStatusCodes.OK);
+  } catch (error) {
+    console.error("Cancel order error:", error);
+    return c.json(
+      { message: "Something went wrong" },
+      HttpStatusCodes.INTERNAL_SERVER_ERROR
+    );
+  }
+};
+
+// Helper functions
+
+function calculateShippingCost(subtotal: number): number {
+  // Simple shipping logic - free shipping over $100
+  // if (subtotal >= 100) {
+  //   return 0;
+  // }
+  // return 10; // $10 flat rate
+
+  return subtotal;
+}
+
+function calculateTaxAmount(subtotal: number): number {
+  // Simple tax calculation - 8.25% tax rate
+  // return subtotal * 0.0825;
+
+  return subtotal;
+}

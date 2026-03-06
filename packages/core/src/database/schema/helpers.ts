@@ -8,5 +8,3 @@ export const timestamps = {
     .defaultNow()
     .$onUpdate(() => sql`CURRENT_TIMESTAMP`)
 };
-
-

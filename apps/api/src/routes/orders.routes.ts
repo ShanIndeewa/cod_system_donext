@@ -1,165 +1,248 @@
+import {
+  errorMessageSchema,
+  getPaginatedSchema,
+  queryParamsSchema,
+  stringIdParamSchema
+} from "core/zod";
+
 import { createRoute, z } from "@hono/zod-openapi";
 import * as HttpStatusCodes from "stoker/http-status-codes";
 import { jsonContent, jsonContentRequired } from "stoker/openapi/helpers";
-
-// Helpers Schemas
 import {
-  stringIdParamSchema,
-  errorMessageSchema,
-  queryParamsSchema,
-  getPaginatedSchema
+  checkoutSchema,
+  orderSummarySchema,
+  orderWithItemsSchema,
+  updateOrderStatusSchema
 } from "core/zod";
 
-// Entity Schemas
-import { selectOrderSchema, insertOrderSchema, updateOrderSchema } from "core/zod";
-import { authMiddleware } from "@/middlewares/auth.middleware";
 
-const tags: string[] = ["Orders"];
+const tags = ["Orders"];
 
-// List route definition
+// List orders (admin only)
 export const list = createRoute({
   tags,
   summary: "List all orders",
   path: "/",
   method: "get",
   request: {
+    query: queryParamsSchema.extend({
+      status: z.string().optional(),
+      paymentStatus: z.string().optional(),
+      userId: z.string().optional()
+    })
+  },
+  responses: {
+    [HttpStatusCodes.OK]: jsonContent(
+      getPaginatedSchema(z.array(orderWithItemsSchema)),
+      "The list of all orders with items"
+    ),
+    [HttpStatusCodes.UNAUTHORIZED]: jsonContent(
+      errorMessageSchema,
+      "Unauthenticated requests are forbidden"
+    ),
+    [HttpStatusCodes.FORBIDDEN]: jsonContent(
+      errorMessageSchema,
+      "Forbidden: Admins only can access this route"
+    ),
+    [HttpStatusCodes.INTERNAL_SERVER_ERROR]: jsonContent(
+      errorMessageSchema,
+      "Something went wrong"
+    )
+  }
+});
+
+// Get user's orders
+export const getUserOrders = createRoute({
+  tags,
+  summary: "Get user's orders",
+  path: "/my-orders",
+  method: "get",
+  request: {
     query: queryParamsSchema
   },
   responses: {
     [HttpStatusCodes.OK]: jsonContent(
-      getPaginatedSchema(z.array(selectOrderSchema)),
-      "The list of orders"
-    ),
-    [HttpStatusCodes.INTERNAL_SERVER_ERROR]: jsonContent(
-      errorMessageSchema,
-      "Internal server error(s)"
-    )
-  }
-});
-
-// Create route definition
-export const create = createRoute({
-  tags,
-  summary: "Create a new order",
-  path: "/",
-  method: "post",
-  middleware: [authMiddleware],
-  request: {
-    body: jsonContentRequired(insertOrderSchema, "The order to create")
-  },
-  responses: {
-    [HttpStatusCodes.CREATED]: jsonContent(
-      selectOrderSchema,
-      "The created order"
+      getPaginatedSchema(z.array(orderWithItemsSchema)),
+      "The list of user's orders with items"
     ),
     [HttpStatusCodes.UNAUTHORIZED]: jsonContent(
       errorMessageSchema,
-      "Unauthorized request"
-    ),
-    [HttpStatusCodes.UNPROCESSABLE_ENTITY]: jsonContent(
-      errorMessageSchema,
-      "The validation error(s)"
+      "Unauthenticated requests are forbidden"
     ),
     [HttpStatusCodes.INTERNAL_SERVER_ERROR]: jsonContent(
       errorMessageSchema,
-      "Internal server error(s)"
+      "Something went wrong"
     )
   }
 });
 
-// Get single order route definition
-export const getOne = createRoute({
+// Get order by ID
+export const getOrderById = createRoute({
   tags,
-  summary: "Get a single order",
-  method: "get",
+  summary: "Get order by ID",
   path: "/{id}",
+  method: "get",
   request: {
     params: stringIdParamSchema
   },
   responses: {
-    [HttpStatusCodes.OK]: jsonContent(selectOrderSchema, "Requested order"),
+    [HttpStatusCodes.OK]: jsonContent(
+      orderWithItemsSchema,
+      "The order with items and status history"
+    ),
     [HttpStatusCodes.NOT_FOUND]: jsonContent(
       errorMessageSchema,
       "Order not found"
     ),
-    [HttpStatusCodes.UNPROCESSABLE_ENTITY]: jsonContent(
+    [HttpStatusCodes.UNAUTHORIZED]: jsonContent(
       errorMessageSchema,
-      "Invalid ID format"
+      "Unauthenticated requests are forbidden"
+    ),
+    [HttpStatusCodes.FORBIDDEN]: jsonContent(
+      errorMessageSchema,
+      "You don't have permission to view this order"
     ),
     [HttpStatusCodes.INTERNAL_SERVER_ERROR]: jsonContent(
       errorMessageSchema,
-      "Internal server error(s)"
+      "Something went wrong"
     )
   }
 });
 
-// Patch route definition
-export const patch = createRoute({
+// Checkout (create order from cart)
+export const checkout = createRoute({
   tags,
-  summary: "Update an order",
-  path: "/{id}",
+  summary: "Checkout cart and create order",
+  path: "/checkout",
+  method: "post",
+  request: {
+    body: jsonContentRequired(checkoutSchema, "Checkout information")
+  },
+  responses: {
+    [HttpStatusCodes.OK]: jsonContent(
+      orderWithItemsSchema,
+      "The created order with items"
+    ),
+    [HttpStatusCodes.BAD_REQUEST]: jsonContent(
+      errorMessageSchema,
+      "Invalid checkout data or empty cart"
+    ),
+    [HttpStatusCodes.UNAUTHORIZED]: jsonContent(
+      errorMessageSchema,
+      "Unauthenticated requests are forbidden"
+    ),
+    [HttpStatusCodes.INTERNAL_SERVER_ERROR]: jsonContent(
+      errorMessageSchema,
+      "Something went wrong"
+    )
+  }
+});
+
+// Calculate order totals (preview before checkout)
+export const calculateTotals = createRoute({
+  tags,
+  summary: "Calculate order totals from current cart",
+  path: "/calculate-totals",
+  method: "get",
+  responses: {
+    [HttpStatusCodes.OK]: jsonContent(
+      orderSummarySchema,
+      "The calculated order totals"
+    ),
+    [HttpStatusCodes.BAD_REQUEST]: jsonContent(
+      errorMessageSchema,
+      "Empty cart or invalid cart items"
+    ),
+    [HttpStatusCodes.UNAUTHORIZED]: jsonContent(
+      errorMessageSchema,
+      "Unauthenticated requests are forbidden"
+    ),
+    [HttpStatusCodes.INTERNAL_SERVER_ERROR]: jsonContent(
+      errorMessageSchema,
+      "Something went wrong"
+    )
+  }
+});
+
+// Update order status (admin only)
+export const updateOrderStatus = createRoute({
+  tags,
+  summary: "Update order status",
+  path: "/{id}/status",
   method: "patch",
-  middleware: [authMiddleware],
   request: {
     params: stringIdParamSchema,
-    body: jsonContentRequired(updateOrderSchema, "The order updates")
+    body: jsonContentRequired(updateOrderStatusSchema, "Order status update")
   },
   responses: {
-    [HttpStatusCodes.OK]: jsonContent(selectOrderSchema, "The updated order"),
-    [HttpStatusCodes.UNAUTHORIZED]: jsonContent(
-      errorMessageSchema,
-      "Unauthorized request"
+    [HttpStatusCodes.OK]: jsonContent(
+      orderWithItemsSchema,
+      "The updated order"
     ),
     [HttpStatusCodes.NOT_FOUND]: jsonContent(
       errorMessageSchema,
       "Order not found"
     ),
-    [HttpStatusCodes.UNPROCESSABLE_ENTITY]: jsonContent(
+    [HttpStatusCodes.UNAUTHORIZED]: jsonContent(
       errorMessageSchema,
-      "The validation error(s)"
+      "Unauthenticated requests are forbidden"
+    ),
+    [HttpStatusCodes.FORBIDDEN]: jsonContent(
+      errorMessageSchema,
+      "Forbidden: Admins only can update order status"
     ),
     [HttpStatusCodes.INTERNAL_SERVER_ERROR]: jsonContent(
       errorMessageSchema,
-      "Internal server error(s)"
+      "Something went wrong"
     )
   }
 });
 
-// Remove order route definition
-export const remove = createRoute({
+// Cancel order (user can cancel if order is pending/confirmed)
+export const cancelOrder = createRoute({
   tags,
-  summary: "Remove an order",
-  path: "/{id}",
-  method: "delete",
-  middleware: [authMiddleware],
+  summary: "Cancel an order",
+  path: "/{id}/cancel",
+  method: "patch",
   request: {
-    params: stringIdParamSchema
+    params: stringIdParamSchema,
+    body: jsonContentRequired(
+      z.object({ reason: z.string().optional() }),
+      "Cancellation reason"
+    )
   },
   responses: {
-    [HttpStatusCodes.NO_CONTENT]: {
-      description: "Order deleted"
-    },
-    [HttpStatusCodes.UNAUTHORIZED]: jsonContent(
+    [HttpStatusCodes.OK]: jsonContent(
+      orderWithItemsSchema,
+      "The cancelled order"
+    ),
+    [HttpStatusCodes.BAD_REQUEST]: jsonContent(
       errorMessageSchema,
-      "Unauthorized request"
+      "Order cannot be cancelled"
     ),
     [HttpStatusCodes.NOT_FOUND]: jsonContent(
       errorMessageSchema,
       "Order not found"
     ),
-    [HttpStatusCodes.UNPROCESSABLE_ENTITY]: jsonContent(
+    [HttpStatusCodes.UNAUTHORIZED]: jsonContent(
       errorMessageSchema,
-      "Invalid ID format"
+      "Unauthenticated requests are forbidden"
+    ),
+    [HttpStatusCodes.FORBIDDEN]: jsonContent(
+      errorMessageSchema,
+      "You don't have permission to cancel this order"
     ),
     [HttpStatusCodes.INTERNAL_SERVER_ERROR]: jsonContent(
       errorMessageSchema,
-      "Internal server error(s)"
+      "Something went wrong"
     )
   }
 });
 
 export type ListRoute = typeof list;
-export type CreateRoute = typeof create;
-export type GetOneRoute = typeof getOne;
-export type PatchRoute = typeof patch;
-export type RemoveRoute = typeof remove;
+export type GetUserOrdersRoute = typeof getUserOrders;
+export type GetOrderByIdRoute = typeof getOrderById;
+export type CheckoutRoute = typeof checkout;
+export type CalculateTotalsRoute = typeof calculateTotals;
+export type UpdateOrderStatusRoute = typeof updateOrderStatus;
+export type CancelOrderRoute = typeof cancelOrder;

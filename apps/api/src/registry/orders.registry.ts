@@ -5,9 +5,11 @@ import * as routes from "@/routes/orders.routes";
 
 const router = createAPIRouter()
   .openapi(routes.list, handlers.list)
-  .openapi(routes.create, handlers.create)
-  .openapi(routes.getOne, handlers.getOne)
-  .openapi(routes.patch, handlers.patch)
-  .openapi(routes.remove, handlers.remove);
+  .openapi(routes.getUserOrders, handlers.getUserOrders)
+  .openapi(routes.getOrderById, handlers.getOrderById)
+  .openapi(routes.checkout, handlers.checkout)
+  .openapi(routes.calculateTotals, handlers.calculateTotals)
+  .openapi(routes.updateOrderStatus, handlers.updateOrderStatus)
+  .openapi(routes.cancelOrder, handlers.cancelOrder);
 
 export default router;

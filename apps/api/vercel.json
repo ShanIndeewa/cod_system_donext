@@ -1,16 +1,6 @@
 {
-    "version": 2,
-    "buildCommand": "bun run build:vercel",
-    "outputDirectory": "dist",
-    "installCommand": "bun install && bun run --filter core build",
-    "bunVersion": "1.x"
+  "version": 2,
+  "buildCommand": "bun run build:vercel",
+  "installCommand": "bun install && bun run --filter core build",
+  "bunVersion": "1.x"
 }
-
-
-// -- -- -- -- -- -- -- -- -- --{
-//     "version": 2,
-//     "framework": null,
-//     "installCommand": "bun install && bun run --filter core build",
-//     "buildCommand": "bun run build:vercel",
-//     "outputDirectory": "public"
-// }

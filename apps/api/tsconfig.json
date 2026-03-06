@@ -2,20 +2,23 @@
   "compilerOptions": {
     "target": "ESNext",
     "module": "ESNext",
-    "lib": ["ESNext"],
-
+    "lib": [
+      "ESNext",
+      "Dom",
+      "Dom.Iterable"
+    ],
     /* Bundler mode */
     "moduleResolution": "bundler",
     "verbatimModuleSyntax": false,
     "noEmit": false,
     "outDir": "./dist",
-
     "strict": true,
     "jsx": "react-jsx",
     "jsxImportSource": "hono/jsx",
-
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": [
+        "./src/*"
+      ]
     }
   }
 }
